@@ -159,3 +159,106 @@ def test_contributor_customisation(driver):
 
     edit_modal.find_element(By.XPATH, ".//button[normalize-space()='Cancel']").click()
     wait.until(EC.invisibility_of_element_located(edit_modal))
+
+
+def test_filelistcontainer_customisation(driver):
+    """Test the customised FileListContainer.
+
+    The Files section of the upload form displays the following information:
+
+        Storage available
+        num_files_uploaded out of max_files files
+        num_bytes_uploaded bytes out of max_gigabytes GB
+        Size limit per file: max_gigabytes_per_file GB
+
+    This test checks that the expected text is displayed, based on defined values of
+    max_files, max_gigabytes and max_gigabytes_per_file.
+
+    It also checks that num_files_uploaded and bytes_uploaded increase as expected after
+    successive file additions.
+    """
+    from pathlib import Path
+
+    from ic_data_repo.config.settings import (
+        APP_RDM_DEPOSIT_FORM_QUOTA,
+        PER_FILE_STORAGE_LIMIT_BYTES,
+        TOTAL_RECORD_STORAGE_LIMIT_BYTES,
+    )
+
+    max_files = APP_RDM_DEPOSIT_FORM_QUOTA["maxFiles"]
+    max_gigabytes = TOTAL_RECORD_STORAGE_LIMIT_BYTES / 1e9
+    max_gigabytes_per_file = PER_FILE_STORAGE_LIMIT_BYTES / 1e9
+
+    num_files_uploaded = 0
+    num_bytes_uploaded = 0
+
+    login(driver, DEPOSITOR_EMAIL, TEST_PASSWORD, next_url="/uploads/new")
+    wait = WebDriverWait(driver, timeout=10)
+
+    # Find "Storage available" label
+    label_text = "Storage available"
+    label_element = wait.until(
+        EC.visibility_of_element_located(
+            (By.XPATH, f"//*[normalize-space()='{label_text}']")
+        )
+    )
+    assert label_element.text == label_text
+
+    # Find number of files uploaded box
+    files_element = wait.until(
+        EC.visibility_of_element_located(
+            (
+                By.XPATH,
+                "//div[contains(@class,'label')][normalize-space()="
+                f"'{num_files_uploaded} out of {max_files} files']",
+            )
+        )
+    )
+    assert files_element.text == f"{num_files_uploaded} out of {max_files} files"
+
+    # Find number of bytes uploaded box
+    bytes_element = wait.until(
+        EC.visibility_of_element_located(
+            (
+                By.XPATH,
+                "//div[contains(@class,'label')][normalize-space()="
+                f"'{int(num_bytes_uploaded)} bytes out of {max_gigabytes:.2f} GB']",
+            )
+        )
+    )
+    assert (
+        bytes_element.text
+        == f"{num_bytes_uploaded} bytes out of {max_gigabytes:.2f} GB"
+    )
+
+    # Find size limit per file box
+    limit_element = wait.until(
+        EC.visibility_of_element_located(
+            (
+                By.XPATH,
+                "//div[contains(@class,'label')][normalize-space()="
+                f"'Size limit per file: {max_gigabytes_per_file:.2f} GB']",
+            )
+        )
+    )
+    assert limit_element.text == f"Size limit per file: {max_gigabytes_per_file:.2f} GB"
+
+    # Upload a file
+    dummy_file_path = (Path(__file__).parent / "fixtures/dummy_file.txt").resolve()
+    dummy_file_size = dummy_file_path.stat().st_size
+    file_input = driver.find_element(By.CSS_SELECTOR, "input[type='file']")
+    file_input.send_keys(str(dummy_file_path))
+
+    num_files_uploaded += 1
+    num_bytes_uploaded += dummy_file_size
+
+    # Check labels updated
+    wait.until(
+        lambda _: files_element.text == f"{num_files_uploaded} out of {max_files} files"
+    )
+    wait.until(
+        lambda _: (
+            bytes_element.text
+            == (f"{num_bytes_uploaded} bytes out of {max_gigabytes:.2f} GB")
+        )
+    )

@@ -104,6 +104,42 @@ def create_submission_and_get_request_url(driver):
     return driver.current_url
 
 
+def decline_submission(driver, request_url):
+    """Helper function to decline a submission request as the reviewer.
+
+    Returns the request's "Declined" status element once it is displayed.
+    """
+    login(driver, REVIEWER_EMAIL, TEST_PASSWORD, "/communities/icl/requests/")
+    wait = WebDriverWait(driver, timeout=10)
+    wait.until(lambda d: d.current_url.endswith("/communities/icl/requests/"))
+
+    driver.get(request_url)
+    wait.until(lambda d: d.current_url == request_url)
+
+    decline_locator = (By.XPATH, "//button[normalize-space()='Decline']")
+    wait.until(EC.element_to_be_clickable(decline_locator)).click()
+
+    decline_modal = wait.until(EC.visibility_of_element_located((By.ID, "decline")))
+    confirm_decline_btn = wait.until(
+        lambda d: decline_modal.find_element(
+            By.XPATH, ".//button[normalize-space()='Decline']"
+        )
+    )
+    confirm_decline_btn.click()
+
+    wait.until(lambda d: d.current_url == request_url)
+
+    return wait.until(
+        EC.visibility_of_element_located(
+            (
+                By.XPATH,
+                "//h3[normalize-space()='Status']/following-sibling::div[1]"
+                "//span[normalize-space()='Declined']",
+            )
+        )
+    )
+
+
 @pytest.fixture
 def submission_request_url(driver):
     """Fixture to create a submission and return the request URL."""

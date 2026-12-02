@@ -3,3 +3,6 @@
     en: Duplicate of another record
   tags:
     - "deletion-request"
+- id: retracted
+  title:
+    en: Record removal

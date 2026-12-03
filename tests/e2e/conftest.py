@@ -1,9 +1,19 @@
 """Global test fixtures for end-to-end tests."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
+from flask_security.utils import hash_password
+from ic_data_repo.permissions import deposit_action
+from invenio_access.models import ActionUsers
+from invenio_access.permissions import superuser_access, system_identity
+from invenio_accounts.proxies import current_datastore
+from invenio_app.factory import create_app as create_invenio_app
+from invenio_communities.proxies import current_communities
+from invenio_db import db
+from invenio_pidstore.errors import PIDDoesNotExistError
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -17,6 +27,43 @@ ARTIFACTS_DIR.mkdir(exist_ok=True)
 DEPOSITOR_EMAIL = "test.user@test.co"
 REVIEWER_EMAIL = "test.superuser@test.co"
 TEST_PASSWORD = "password"
+COMMUNITY_SLUG = "icl"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def e2e_data():
+    """Create the test users and the Imperial community, if they don't exist yet.
+
+    Runs once per e2e session, in the database of the dev server under test.
+    """
+    app = create_invenio_app()
+    with app.app_context():
+        for email, action in (
+            (DEPOSITOR_EMAIL, deposit_action),
+            (REVIEWER_EMAIL, superuser_access),
+        ):
+            if current_datastore.find_user(email=email) is None:
+                user = current_datastore.create_user(
+                    email=email,
+                    password=hash_password(TEST_PASSWORD),
+                    active=True,
+                    confirmed_at=datetime.now(UTC),
+                )
+                db.session.flush()
+                db.session.add(ActionUsers.allow(action, user_id=user.id))
+        db.session.commit()
+
+        try:
+            current_communities.service.read(system_identity, COMMUNITY_SLUG)
+        except PIDDoesNotExistError:
+            current_communities.service.create(
+                system_identity,
+                {
+                    "slug": COMMUNITY_SLUG,
+                    "metadata": {"title": "Imperial College London"},
+                    "access": {"visibility": "public"},
+                },
+            )
 
 
 def logout(driver):

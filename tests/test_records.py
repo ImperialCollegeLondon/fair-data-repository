@@ -19,7 +19,9 @@ def test_new_record_version(record_tester):
 
 def test_publish_unmanaged_doi_not_exported_to_symplectic(record_tester):
     """Publishing a record with an unmanaged DOI does not register a Symplectic task."""
-    doi_data = {"identifier": "10.1234/external.1", "provider": "external"}
+    # note the doi prefix should be different from the managed DOI prefix
+    # set in conftest
+    doi_data = {"identifier": "10.1111/external.1", "provider": "external"}
     record_tester.data["pids"] = {"doi": doi_data}
     record_tester.data["custom_fields"] = {"imperial:dart_id": "123456789"}
     draft = record_tester.create()

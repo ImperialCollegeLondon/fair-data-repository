@@ -4,6 +4,10 @@ Testing and development so far has only been done on native Linux. MacOS is supp
 InvenioRDM but has not been tested with this project. Development in WSL may be possible
 but working natively in Windows is not supported.
 
+!!! note
+
+    Upgrading an existing v13 environment? See [Upgrading to v14](upgrading-v14.md).
+
 ## Requirements
 
 The requirements for working with InvenioRDM are laid out in detail in the
@@ -198,13 +202,24 @@ Only urgent bug fixes or security patches should be started against `develop`.
 
 ### Tests
 
-A test suite is provided in the `tests` directory. Assuming services have already been
-setup, tests can be run with:
+A test suite is provided in the `tests` directory. By default it starts its own
+OpenSearch, Redis and RabbitMQ containers, which requires Docker:
+
+```console
+uv run pytest
+```
+
+Starting the containers is slow. For faster runs during development, you can use the
+services that are already running instead:
 
 ```console
 invenio-cli services start
-uv run pytest
+uv run pytest --use-running-services
 ```
+
+The run stops straight away if OpenSearch or Redis isn't running. Tests use the search
+index prefix `test-ic-data-repo-`, Redis databases 10-14 and an in-memory message
+broker.
 
 All development work should be supported by an appropriate set of tests. Best practices
 around testing are expected to evolve as the project develops.
@@ -214,16 +229,16 @@ The [pytest-invenio] plugin is provided to support test development. This extend
 
 ### End-to-end UI tests
 
-E2E tests live in [`tests/e2e`](../tests/e2e/) and use Selenium with shared fixtures
-from [`tests/e2e/conftest.py`](../tests/e2e/conftest.py).
+E2E tests live in [`tests/e2e`][e2e-tests] and use Selenium with shared fixtures from
+[`tests/e2e/conftest.py`][e2e-conftest].
 
 #### Pytest marker behaviour
 
-E2E tests are explicitly marked with
-[`pytestmark`](../tests/e2e/test_user_submission.py) (`pytest.mark.e2e`).
+E2E tests are explicitly marked with [`pytestmark`][e2e-test-user-submission]
+(`pytest.mark.e2e`).
 
-The `e2e` marker is registered in [pyproject.toml](../pyproject.toml), and default
-pytest options exclude E2E tests (`-m 'not e2e'`). This means:
+The `e2e` marker is registered in [pyproject.toml][pyproject-toml], and default pytest
+options exclude E2E tests (`-m 'not e2e'`). This means:
 
 - `uv run pytest` runs non-E2E tests only
 - To run E2E tests, include `-m e2e`
@@ -233,7 +248,17 @@ pytest options exclude E2E tests (`-m 'not e2e'`). This means:
 1. Start services and application:
 
     - `invenio-cli services start`
-    - `invenio-cli run`
+    - Run the Invenio app, with rate-limiting disabled and the DataCite feature enabled,
+        e.g.:
+        ```sh
+        # Set environment variables
+        export INVENIO_RATELIMIT_ENABLED=False
+        export INVENIO_DATACITE_ENABLED=True
+        export INVENIO_DATACITE_PREFIX=10.1234
+
+        # Start Invenio
+        invenio-cli run
+        ```
 
 1. Create a community using the helper script:
 
@@ -261,6 +286,26 @@ pytest options exclude E2E tests (`-m 'not e2e'`). This means:
 1. Finally, run the E2E tests:
 
     - `uv run pytest -m e2e tests/e2e`
+
+Note that the e2e tests use Selenium, which in turn requires a browser driver. As such,
+there can be issues when Linux distributions package browser drivers in nonstandard
+ways. For example, Firefox is now often installed via the `snap` package manager
+infrastructure on Ubuntu, with the `firefox` command instead being a thin `sh` script
+wrapper around the actual binaries, rather than the binaries themselves. In such cases,
+you may need to explicitly point the e2e test harness to the actual binaries. With
+Firefox on Ubuntu, for example, you may need to set the following environment variables
+before you are able to run the pytest e2e tests:
+
+```
+export SE_FIREFOX_PATH=/snap/firefox/current/usr/lib/firefox/firefox
+export SE_GECKODRIVER=/snap/bin/geckodriver
+```
+
+You may also need to install the ALSA libs if missing. For example, on Ubuntu:
+
+```
+sudo apt install libasound2t64
+```
 
 #### Screenshots and artifacts
 
@@ -371,6 +416,9 @@ Instructions for accessing and working with realistic test data records are prov
 the [test_data directory].
 
 [configuration approach]: https://inveniordm.docs.cern.ch/install/configuration/
+[e2e-conftest]: https://github.com/ImperialCollegeLondon/fair-data-repository/blob/staging/tests/e2e/conftest.py
+[e2e-test-user-submission]: https://github.com/ImperialCollegeLondon/fair-data-repository/blob/staging/tests/e2e/test_user_submission.py
+[e2e-tests]: https://github.com/ImperialCollegeLondon/fair-data-repository/tree/staging/tests/e2e
 [icl_oauth_client_id]: https://icsecpws.cc.ic.ac.uk:443/GetPassCard.cc?ACCOUNTID=456013&ORGN_NAME=MSP
 [icl_oauth_client_secret]: https://icsecpws.cc.ic.ac.uk:443/GetPassCard.cc?ACCOUNTID=456012&ORGN_NAME=MSP
 [inveniordm system requirements docs]: https://inveniordm.docs.cern.ch/install/requirements/
@@ -378,6 +426,7 @@ the [test_data directory].
 [nvm]: https://www.nvmnode.com/
 [pnpm]: https://pnpm.io/
 [pre-commit]: https://pre-commit.com/
+[pyproject-toml]: https://github.com/ImperialCollegeLondon/fair-data-repository/blob/staging/pyproject.toml
 [pytest-flask]: https://pytest-flask.readthedocs.io/en/latest/
 [pytest-invenio]: https://pytest-invenio.readthedocs.io/en/latest/
 [test_data directory]: https://github.com/ImperialCollegeLondon/fair-data-repository/blob/develop/test_data/README.md

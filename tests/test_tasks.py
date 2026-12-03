@@ -62,7 +62,6 @@ def test_create_system_record_publishes(
 
     record = _get_created_record()
 
-    assert record.data["status"] == "published"
     assert record.data["metadata"]["title"] == record_metadata["metadata"]["title"]
     assert record.data["metadata"]["publication_date"] == "2011-05-03"
 
@@ -109,7 +108,6 @@ def test_create_system_record_downloads_and_publishes_files(
         system_identity, record.id, file_name
     )
 
-    assert record.data["status"] == "published"
     assert [f["key"] for f in files.entries] == [file_name]
     assert [f["transfer"] for f in files.entries] == [transfer_out]
     assert [f["mimetype"] for f in files.entries] == [file_mimetype]

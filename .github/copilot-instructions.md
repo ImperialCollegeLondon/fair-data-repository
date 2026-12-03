@@ -6,11 +6,11 @@
 
 ## Tech Stack
 
-- **Python 3.12** with uv for dependency management
-- **InvenioRDM ~13.0** (Flask-based, with Celery, PostgreSQL, Redis, RabbitMQ, OpenSearch)
+- **Python 3.14** with uv for dependency management
+- **InvenioRDM ~14.0** (Flask-based, with Celery, PostgreSQL, Redis, RabbitMQ, OpenSearch)
 - **Docker / Docker Compose** for local services
 - **Helm** for Kubernetes (AKS) deployment
-- **MkDocs + Material** for documentation (in `docs/`)
+- **ProperDocs + Material** for documentation (in `docs/`)
 
 ## Project Structure
 
@@ -49,7 +49,7 @@ uv run pytest -p no:warnings -m "not e2e"
 uv run pytest -m e2e
 
 # Build documentation
-uv run mkdocs build
+uv run properdocs build
 
 # Run Python commands with an intialised flask app
 uv run invenio shell -c "print(app.config)"
@@ -61,12 +61,10 @@ uv run invenio shell -c "print(app.config)"
 
 ## Code Conventions
 
-- **Formatter**: `black` (line length 88), **import sorter**: `isort`
-- **Linter**: `flake8` with `flake8-docstrings` (Google docstring convention)
+- **Formatter and linter**: `ruff`
 - **Type checking**: `mypy` (strict generics; run via pytest-mypy)
-- **Python style**: `pyupgrade --py312-plus`
 - Pre-commit hooks enforce all of the above; run `pre-commit install` after checkout
-- Tests live in `tests/`; use `testcontainers` for integration tests requiring services
+- Tests live in `tests/`; use `testcontainers` for integration tests requiring services (`--use-running-services` uses the local development services instead)
 
 ## Key Entry Points
 

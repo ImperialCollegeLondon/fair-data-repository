@@ -28,12 +28,15 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: |
             **/pyproject.toml
             **/uv.lock
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: pnpm/setup@v2
         with:
           version: 11
@@ -46,6 +49,12 @@ jobs:
 
 
       - name: Start dev server
+        env:
+          INVENIO_RATELIMIT_ENABLED: "False"
+          # Enable DataCite so the DOI field renders in the deposit form; see
+          # tests/e2e/test_mandatory_pid_field.py. We mint dummy DOIs for this.
+          INVENIO_DATACITE_ENABLED: "True"
+          INVENIO_DATACITE_PREFIX: "10.1234"
         run: |
           uvx invenio-cli==1.12 run > app.log 2>&1 &
           echo $! > app.pid
@@ -89,6 +98,7 @@ jobs:
           path: app.log
 
       - name: Upload e2e screenshots
+        if: always()  # Always upload e2e screenshots, even if the tests pass or fail, so we can debug any issues
         uses: actions/upload-artifact@v4
         with:
           name: e2e-screenshots

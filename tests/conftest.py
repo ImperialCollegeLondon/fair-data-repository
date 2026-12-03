@@ -2,17 +2,67 @@
 
 import json
 import os
+import socket
+from copy import deepcopy
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import redis
-from invenio_access.permissions import system_identity
+from ic_data_repo.permissions import deposit_action
+from invenio_access.permissions import ActionUsers, system_identity
+from invenio_communities.proxies import current_communities
 from invenio_rdm_records.fixtures.vocabularies import VocabulariesFixture
+from invenio_rdm_records.proxies import current_rdm_records_service as records_service
+from invenio_vocabularies.proxies import current_service as vocabularies_service
+
+# The development services use databases 0-4.
+REDIS_TEST_DBS = range(10, 15)
+
+
+@pytest.fixture(autouse=True)
+def mock_manifest():
+    """Mock manifest to always return a value for theme.css."""
+    with patch("flask_webpackext.manifest.JinjaManifest.__getitem__") as mock:
+        mock.return_value = '<link rel="stylesheet" href="/static/dist/theme.css">'
+        yield mock
+
+
+def pytest_addoption(parser):
+    """Add the option to use services that are already running."""
+    parser.addoption(
+        "--use-running-services",
+        action="store_true",
+        help=(
+            "Use the local development services (invenio-cli services start) instead "
+            "of starting test containers."
+        ),
+    )
+
+
+def require_running_service(name, host, port):
+    """Stop the test run with a clear message if a service isn't running."""
+    try:
+        socket.create_connection((host, port), timeout=2).close()
+    except OSError:
+        pytest.exit(
+            f"{name} is not running on {host}:{port}. Start the development services "
+            "with `invenio-cli services start`, or run the tests without "
+            "--use-running-services.",
+            returncode=1,
+        )
 
 
 @pytest.fixture(scope="session")
-def opensearch_container():
-    """Start an OpenSearch container."""
+def opensearch_service(request):
+    """Provide OpenSearch, in a container unless using running services."""
+    if request.config.getoption("--use-running-services"):
+        service = {"host": "localhost", "port": 9200}
+        require_running_service("OpenSearch", **service)
+        yield service
+        return
+
     from testcontainers.opensearch import OpenSearchContainer
 
     with OpenSearchContainer("opensearchproject/opensearch:2.18.0") as container:
@@ -30,8 +80,14 @@ def opensearch_container():
 
 
 @pytest.fixture(scope="session")
-def redis_container():
-    """Start a Redis container."""
+def redis_service(request):
+    """Provide Redis, in a container unless using running services."""
+    if request.config.getoption("--use-running-services"):
+        service = {"host": "localhost", "port": 6379}
+        require_running_service("Redis", **service)
+        yield service
+        return
+
     from testcontainers.redis import RedisContainer
 
     with RedisContainer() as container:
@@ -42,19 +98,24 @@ def redis_container():
 
 
 @pytest.fixture(scope="session")
-def rabbitmq_container():
-    """Start a RabbitMQ container."""
+def broker_url(request):
+    """Provide the message broker URL, in a container unless using running services."""
+    # An in-memory broker keeps tests from reading or adding to development queues.
+    if request.config.getoption("--use-running-services"):
+        yield "memory://"
+        return
+
     from testcontainers.rabbitmq import RabbitMqContainer
 
     with RabbitMqContainer() as container:
         host = container.get_container_host_ip()
         port = container.get_exposed_port(5672)
 
-        yield {"host": host, "port": port}
+        yield f"amqp://guest:guest@{host}:{port}/"
 
 
 @pytest.fixture(scope="module")
-def app_config(opensearch_container, redis_container, rabbitmq_container, app_config):
+def app_config(opensearch_service, redis_service, broker_url, app_config):
     """Update invenio app_config fixture for Redis/OpenSearch and webpack configs."""
     from ic_data_repo.config import settings
 
@@ -64,29 +125,35 @@ def app_config(opensearch_container, redis_container, rabbitmq_container, app_co
     app_config["SQLALCHEMY_ENGINE_OPTIONS"] = ""
 
     # OpenSearch config.
-    opensearch_host = opensearch_container["host"]
-    opensearch_port = opensearch_container["port"]
+    opensearch_host = opensearch_service["host"]
+    opensearch_port = opensearch_service["port"]
     app_config["SEARCH_HOSTS"] = [{"host": opensearch_host, "port": opensearch_port}]
+    # Keeps tests away from the development indices when using running services.
+    app_config["SEARCH_INDEX_PREFIX"] = "test-ic-data-repo-"
 
     # Redis config.
-    redis_host = redis_container["host"]
-    redis_port = redis_container["port"]
+    redis_host = redis_service["host"]
+    redis_port = redis_service["port"]
     redis_url = f"redis://{redis_host}:{redis_port}"
     app_config["CACHE_TYPE"] = "redis"
-    app_config["CACHE_REDIS_URL"] = f"{redis_url}/0"
-    app_config["IIIF_CACHE_REDIS_URL"] = f"{redis_url}/0"
-    app_config["ACCOUNTS_SESSION_REDIS_URL"] = f"{redis_url}/1"
-    app_config["CELERY_RESULT_BACKEND"] = f"{redis_url}/2"
-    app_config["RATELIMIT_STORAGE_URL"] = f"{redis_url}/3"
-    app_config["COMMUNITIES_IDENTITIES_CACHE_REDIS_URL"] = f"{redis_url}/4"
-
-    # RabbitMQ config.
-    rabbitmq_host = rabbitmq_container["host"]
-    rabbitmq_port = rabbitmq_container["port"]
-    app_config["BROKER_URL"] = f"amqp://guest:guest@{rabbitmq_host}:{rabbitmq_port}/"
-    app_config["CELERY_BROKER_URL"] = (
-        f"amqp://guest:guest@{rabbitmq_host}:{rabbitmq_port}/"
+    cache_db, session_db, result_db, ratelimit_db, identities_db = REDIS_TEST_DBS
+    app_config["CACHE_REDIS_URL"] = f"{redis_url}/{cache_db}"
+    app_config["IIIF_CACHE_REDIS_URL"] = f"{redis_url}/{cache_db}"
+    app_config["ACCOUNTS_SESSION_REDIS_URL"] = f"{redis_url}/{session_db}"
+    app_config["CELERY_RESULT_BACKEND"] = f"{redis_url}/{result_db}"
+    app_config["RATELIMIT_STORAGE_URL"] = f"{redis_url}/{ratelimit_db}"
+    app_config["COMMUNITIES_IDENTITIES_CACHE_REDIS_URL"] = (
+        f"{redis_url}/{identities_db}"
     )
+
+    # Message broker config.
+    app_config["BROKER_URL"] = broker_url
+    app_config["CELERY_BROKER_URL"] = broker_url
+
+    # DataCite must be enabled for tests that mint DOIs.
+    app_config["DATACITE_ENABLED"] = True
+    app_config["DATACITE_TEST_MODE"] = True
+    app_config["DATACITE_PREFIX"] = "10.1234"
 
     # ---- Webpack manifest configuration ----
     app_config["COLLECT_STORAGE"] = "flask_collect.storage.file"
@@ -117,8 +184,7 @@ def app_config(opensearch_container, redis_container, rabbitmq_container, app_co
     app_config["RDM_ALLOW_METADATA_ONLY_RECORDS"] = True
 
     # additional overrides below are to prevent configuration for external services
-    # from being used in testing. Note that DATACITE_ENABLED=True is a requirement
-    # even when working with unmanaged DOIs.
+    # from being used in testing.
     return (
         settings.__dict__
         | app_config
@@ -126,11 +192,8 @@ def app_config(opensearch_container, redis_container, rabbitmq_container, app_co
             "SYMPLECTIC_API_URL": "",
             "SYMPLECTIC_API_SUBSCRIPTION_KEY": "",
             "SYMLECTIC_ENABLED": True,
-            "DATACITE_ENABLED": True,
-            "DATACITE_PREFIX": "testpref",
             "DATACITE_USERNAME": "",
             "DATACITE_PASSWORD": "",
-            "DATACITE_TEST_MODE": True,
         }
     )
 
@@ -233,10 +296,11 @@ def vocabularies(db):
         delay=False,
     )
     vocabularies.load()
+    vocabularies_service.indexer.refresh()
 
 
 @pytest.fixture
-def flush_redis(redis_container):
+def flush_redis(redis_service):
     """Remove all data from redis.
 
     This fixture can be used to flush all data from the redis after a test is run.
@@ -244,9 +308,9 @@ def flush_redis(redis_container):
     which can cause contamination between tests.
     """
     yield
-    for i in range(5):
+    for i in REDIS_TEST_DBS:
         client = redis.Redis(
-            host=redis_container["host"], port=redis_container["port"], db=i
+            host=redis_service["host"], port=redis_service["port"], db=i
         )
         client.flushdb()
 
@@ -287,3 +351,143 @@ def db(db):
     if connection.dialect.name == "sqlite":
         connection.exec_driver_sql("BEGIN")
     return db
+
+
+@pytest.fixture
+def record_data():
+    """Simple record data."""
+    return {
+        "metadata": {
+            "title": "Test Record",
+            "description": "This is a test record.",
+            "resource_type": {"id": "dataset"},
+            "creators": [
+                {
+                    "person_or_org": {
+                        "type": "personal",
+                        "given_name": "Neo",
+                        "family_name": "Anderson",
+                    },
+                    "role": "the one",
+                },
+            ],
+            "rights": [{"id": "cc-by-4.0"}],
+        },
+        "files": {"enabled": False},
+    }
+
+
+@pytest.fixture
+def record_tester(location, vocabularies, record_data, user_depositor):
+    """Return a class to test creating a new record."""
+
+    class _Record:
+        def __init__(self):
+            self.id = None
+            self.data = deepcopy(record_data)
+
+        def create(self, identity=user_depositor.identity):
+            draft = records_service.create(identity, self.data)
+            self.id = draft.id
+            return draft
+
+        def update_draft(self, identity=user_depositor.identity):
+            return records_service.update_draft(identity, self.id, self.data)
+
+        def publish(self, identity=user_depositor.identity):
+            return records_service.publish(identity, self.id)
+
+        def new_version(self, identity=user_depositor.identity):
+            draft = records_service.new_version(identity, self.id)
+            self.id = draft.id
+            return draft
+
+        def create_doi(self, identity=user_depositor.identity):
+            return records_service.pids.create(
+                identity, self.id, "doi", provider="datacite"
+            )
+
+    return _Record()
+
+
+@pytest.fixture
+def files_tester(user_depositor):
+    """Return a class to test adding files to a draft record."""
+
+    class _DraftFiles:
+        def __init__(self, record_id, files_data):
+            self.record_id = record_id
+            self.data = files_data
+
+        def init(self, identity=user_depositor.identity):
+            return records_service.draft_files.init_files(
+                identity, self.record_id, data=self.data
+            )
+
+        def upload(self, identity=user_depositor.identity):
+            return [
+                records_service.draft_files.set_file_content(
+                    identity,
+                    self.record_id,
+                    data["key"],
+                    BytesIO(b"Test file content"),
+                )
+                for data in self.data
+            ]
+
+        def commit(self, identity=user_depositor.identity):
+            return [
+                records_service.draft_files.commit_file(
+                    identity, self.record_id, data["key"]
+                )
+                for data in self.data
+            ]
+
+    return _DraftFiles
+
+
+@pytest.fixture
+def permission_manager(db, user):
+    """Fixture for granting and revoking described file permissions."""
+
+    class _DescribedFilePermission:
+        def __init__(self, action, user_id=user.user.id):
+            self.action_user = ActionUsers.allow(action, user_id=user_id)
+
+        def grant(self):
+            db.session.add(self.action_user)
+            db.session.flush()
+
+        def revoke(self):
+            db.session.delete(self.action_user)
+            db.session.flush()
+
+    return _DescribedFilePermission
+
+
+@pytest.fixture
+def user_depositor(user, permission_manager):
+    """Give the user fixture permission to create deposits."""
+    permission_manager(deposit_action, user.user.id).grant()
+    return user
+
+
+@pytest.fixture
+def icl_community(db, location):
+    """Create the icl community required for deposit view function."""
+    data = {
+        "slug": "icl",
+        "metadata": {
+            "title": "Imperial College London",
+            "description": "The Imperial College London community.",
+        },
+        "access": {
+            "visibility": "public",
+            "member_policy": "open",
+            "record_policy": "open",
+            "review_policy": "members",
+        },
+    }
+    community = current_communities.service.create(system_identity, data)
+    db.session.commit()
+    return community

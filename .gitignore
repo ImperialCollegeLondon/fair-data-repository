@@ -1,3 +1,6 @@
+# End-to-end test artifacts
+artifacts/
+
 # VS Code configuration files
 .vscode/
 
@@ -58,6 +61,7 @@ coverage.xml
 
 # Sphinx documentation
 docs/_build/
+docs_site/
 
 # PyBuilder
 target/

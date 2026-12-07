@@ -171,7 +171,11 @@ SYMPLECTIC_USER_PROPRIETARY_ID = "P123"
 @pytest.fixture
 def symplectic_client(app):
     """Enable Symplectic user links and mock out the Symplectic client."""
-    for key in ("SYMPLECTIC_ENABLED", "SYMPLECTIC_RECORD_EXPORT_ENABLED"):
+    for key in (
+        "SYMPLECTIC_ENABLED",
+        "SYMPLECTIC_RECORD_EXPORT_ENABLED",
+        "SYMPLECTIC_USER_LINKS_ENABLED",
+    ):
         app.config[key] = True
     with patch("ic_data_repo.tasks.SymplecticClient") as client_cls:
         client = client_cls.return_value

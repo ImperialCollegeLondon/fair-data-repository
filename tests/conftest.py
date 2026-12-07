@@ -192,6 +192,10 @@ def app_config(opensearch_service, redis_service, broker_url, app_config):
             "SYMPLECTIC_API_URL": "",
             "SYMPLECTIC_API_SUBSCRIPTION_KEY": "",
             "SYMLECTIC_ENABLED": True,
+            "SYMPLECTIC_RECORD_EXPORT_ENABLED": False,
+            "SYMPLECTIC_USER_LINKS_ENABLED": False,
+            "SYMPLECTIC_PUBLICATION_LINKS_ENABLED": False,
+            "SYMPLECTIC_FUNDING_LINKS_ENABLED": False,
             "DATACITE_USERNAME": "",
             "DATACITE_PASSWORD": "",
         }

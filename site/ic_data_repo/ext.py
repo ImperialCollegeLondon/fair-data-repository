@@ -174,6 +174,10 @@ class SymplecticExt:
             "SYMPLECTIC_PUBLICATION_LINKS_ENABLED", symplectic_enabled
         )
         app.config.setdefault("SYMPLECTIC_FUNDING_LINKS_ENABLED", symplectic_enabled)
+        app.config.setdefault("SYMPLECTIC_USER_LINKS_ENABLED", symplectic_enabled)
+        app.config.setdefault(
+            "SYMPLECTIC_USER_RELATIONSHIP_TYPE", "publication-user-authorship"
+        )
 
     def init_service(self, app):
         """Initialize service."""

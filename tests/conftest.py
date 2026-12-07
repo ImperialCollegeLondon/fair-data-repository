@@ -327,6 +327,7 @@ def user(UserFixture, app, db):
     u = UserFixture(
         email="foo@bar.com",
         password="password",
+        username="abc123",
     )
     u.create(app, db)
     return u

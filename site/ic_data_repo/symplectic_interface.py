@@ -24,6 +24,14 @@ class MultipleAwardsFoundError(SymplecticException):
     """Raised when multiple awards are found."""
 
 
+class NoUsersFoundError(SymplecticException):
+    """Raised when no users are found for a given username."""
+
+
+class MultipleUsersFoundError(SymplecticException):
+    """Raised when multiple users are found for a given username."""
+
+
 class SymplecticClient:
     """Client for interacting with the Symplectic API."""
 
@@ -317,22 +325,59 @@ class SymplecticClient:
 
         return related_object_ids
 
-    def link_related_records(
-        self, from_object_id, to_object_id, type_id, to_object_type
-    ):
-        """Link related records using the object IDs from the responses from the API."""
-        ns = NAMESPACE_URI
-        root = etree.Element("import-relationship", xmlns=ns)
-        etree.SubElement(root, "from-object").text = f"publication({from_object_id})"
-        etree.SubElement(root, "to-object").text = f"{to_object_type}({to_object_id})"
-        etree.SubElement(root, "type-id").text = f"{type_id}"
+    def _import_relationship(self, from_object, to_object, type_tag, type_value):
+        """Create a relationship between two objects identified in Elements."""
+        root = etree.Element("import-relationship", xmlns=NAMESPACE_URI)
+        etree.SubElement(root, "from-object").text = from_object
+        etree.SubElement(root, "to-object").text = to_object
+        etree.SubElement(root, type_tag).text = f"{type_value}"
 
         xml_data = etree.tostring(root, encoding="unicode", pretty_print=True)
 
         url = f"{self.api_url}/relationships"
-        response = self._request("post", url, data=xml_data)
+        return self._request("post", url, data=xml_data)
 
-        return response
+    def link_related_records(
+        self, from_object_id, to_object_id, type_id, to_object_type
+    ):
+        """Link related records using the object IDs from the responses from the API."""
+        return self._import_relationship(
+            f"publication({from_object_id})",
+            f"{to_object_type}({to_object_id})",
+            "type-id",
+            type_id,
+        )
+
+    def get_user_proprietary_id(self, username):
+        """Get the proprietary ID of the user with the given username."""
+        response = self._request("get", f"{self.api_url}/user-feed/users/{username}")
+        root = etree.fromstring(response.content)
+        ns = {"api": NAMESPACE_URI}
+
+        proprietary_ids = [
+            elem.text
+            for elem in root.findall(
+                ".//api:user-feed-entry/api:proprietary-id", namespaces=ns
+            )
+        ]
+
+        if not proprietary_ids:
+            raise NoUsersFoundError(f"No users found with username '{username}'")
+        if len(proprietary_ids) > 1:
+            raise MultipleUsersFoundError(
+                f"Multiple users found with username '{username}': {proprietary_ids}"
+            )
+
+        return proprietary_ids[0]
+
+    def link_user(self, object_id, user_proprietary_id, type_name):
+        """Create a relationship between a publication and a user."""
+        return self._import_relationship(
+            f"publication({object_id})",
+            f"user(pid-{user_proprietary_id})",
+            "type-name",
+            type_name,
+        )
 
     def get_related_awards(self, award_id, award_type_id):
         """This calls the symplectic API to get the related awards."""

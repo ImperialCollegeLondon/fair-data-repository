@@ -7,7 +7,9 @@ import pytest
 import requests
 from ic_data_repo.symplectic_interface import (
     MultipleAwardsFoundError,
+    MultipleUsersFoundError,
     NoAwardsFoundError,
+    NoUsersFoundError,
     SymplecticClient,
 )
 from lxml import etree
@@ -551,3 +553,68 @@ def test_search_symplectic(mock_get, client):
     called_url = unquote(mock_get.call_args[0][0].url)
     assert f'query=first-author-name="{title_query}"' in called_url
     assert called_url.startswith(client.api_url)
+
+
+def _user_feed_response(*proprietary_ids):
+    """Build a mocked user feed response containing the given proprietary IDs."""
+    results = "".join(
+        "<api:result><api:user-feed-entry>"
+        "<api:authenticating-authority>IC</api:authenticating-authority>"
+        "<api:username>abc123</api:username>"
+        f"<api:proprietary-id>{proprietary_id}</api:proprietary-id>"
+        "</api:user-feed-entry></api:result>"
+        for proprietary_id in proprietary_ids
+    )
+    response = MagicMock(status_code=200)
+    response.content = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<api:response xmlns:api="http://www.symplectic.co.uk/publications/api">'
+        f'<api:pagination results-count="{len(proprietary_ids)}" items-per-page="25"/>'
+        f"<api:result-list>{results}</api:result-list>"
+        "</api:response>"
+    ).encode()
+    return response
+
+
+@patch("requests.Session.send")
+def test_get_user_proprietary_id(mock_get, client):
+    """Test looking up a single user's proprietary ID by username."""
+    mock_get.return_value = _user_feed_response("P123")
+
+    assert client.get_user_proprietary_id("abc123") == "P123"
+
+    prepared = mock_get.call_args[0][0]
+    assert prepared.method == "GET"
+    assert prepared.url == f"{client.api_url}/user-feed/users/abc123"
+
+
+@pytest.mark.parametrize(
+    "proprietary_ids,error",
+    [((), NoUsersFoundError), (("P123", "P456"), MultipleUsersFoundError)],
+)
+@patch("requests.Session.send")
+def test_get_user_proprietary_id_not_unique(mock_get, client, proprietary_ids, error):
+    """Test looking up a username that does not match exactly one user."""
+    mock_get.return_value = _user_feed_response(*proprietary_ids)
+
+    with pytest.raises(error):
+        client.get_user_proprietary_id("abc123")
+
+
+@patch("requests.Session.send")
+def test_link_user(mock_post, client):
+    """Test linking a publication to a user by proprietary ID and type name."""
+    mock_post.return_value = MagicMock(status_code=200)
+
+    client.link_user("12345", "P123", "publication-user-authorship")
+
+    prepared = mock_post.call_args[0][0]
+    root = etree.fromstring(prepared.body)
+    ns = {"api": client.NAMESPACE_URI}
+    assert prepared.method == "POST"
+    assert prepared.url == f"{client.api_url}/relationships"
+    assert root.findtext("api:from-object", namespaces=ns) == "publication(12345)"
+    assert root.findtext("api:to-object", namespaces=ns) == "user(pid-P123)"
+    assert (
+        root.findtext("api:type-name", namespaces=ns) == "publication-user-authorship"
+    )

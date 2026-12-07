@@ -3,6 +3,7 @@
 from flask_principal import Identity
 from invenio_access import Permission
 from invenio_access.permissions import system_process
+from invenio_accounts.models import User
 from invenio_records_resources.services.errors import PermissionDeniedError
 from invenio_records_resources.services.files.components import FileServiceComponent
 from invenio_records_resources.services.records.components import ServiceComponent
@@ -24,7 +25,19 @@ class SymplecticComponent(ServiceComponent):
             record
             and record.get("pids", {}).get("doi", {}).get("provider") == "datacite"
         ):
-            self.uow.register(TaskOp(export_record_to_symplectic, record))
+            # the owner rather than the publishing identity, which may be a curator
+            owner = record.parent.access.owned_by
+            user = owner.resolve() if owner else None
+            # If the record is owned by the system identity then user will have a
+            # special type. In that case we can't link to a user in Symplectic
+            username = user.username if isinstance(user, User) else None
+            self.uow.register(
+                TaskOp(
+                    export_record_to_symplectic,
+                    record,
+                    owner_username=username,
+                )
+            )
 
 
 class DescribedFilePermissionComponent(FileServiceComponent):

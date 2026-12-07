@@ -21,6 +21,7 @@ from .microsoft_graph_api_client import get_client
 from .symplectic_interface import (
     MultipleAwardsFoundError,
     NoAwardsFoundError,
+    NoUsersFoundError,
     SymplecticClient,
 )
 from .vocabs import (
@@ -82,8 +83,12 @@ def update_funders_vocabulary(archive_download_url: str) -> None:
 
 
 @shared_task
-def export_record_to_symplectic(record) -> None:
-    """Syncronise record metadata to symplectic."""
+def export_record_to_symplectic(record, owner_username: str | None = None) -> None:
+    """Syncronise record metadata to symplectic.
+
+    If ``owner_username`` (an Imperial username) is provided, the owner of the record
+    is also linked to the created Symplectic record.
+    """
     if (
         not current_app.config["SYMPLECTIC_ENABLED"]
         or not current_app.config["SYMPLECTIC_RECORD_EXPORT_ENABLED"]
@@ -139,6 +144,18 @@ def export_record_to_symplectic(record) -> None:
                 except (NoAwardsFoundError, MultipleAwardsFoundError) as e:
                     current_app.logger.warning(f"Failed to link award {award_id}: {e}")
                     continue
+
+    if current_app.config["SYMPLECTIC_USER_LINKS_ENABLED"] and owner_username:
+        try:
+            user_pid = client.get_user_proprietary_id(owner_username)
+        except NoUsersFoundError as e:
+            current_app.logger.warning(f"Failed to link record owner: {e}")
+        else:
+            client.link_user(
+                object_id,
+                user_pid,
+                current_app.config["SYMPLECTIC_USER_RELATIONSHIP_TYPE"],
+            )
 
     return
 

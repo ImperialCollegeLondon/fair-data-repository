@@ -4,7 +4,14 @@ from io import BytesIO
 from unittest.mock import patch
 
 import pytest
-from ic_data_repo.tasks import create_system_record_and_download_files
+from ic_data_repo.symplectic_interface import (
+    MultipleUsersFoundError,
+    NoUsersFoundError,
+)
+from ic_data_repo.tasks import (
+    create_system_record_and_download_files,
+    export_record_to_symplectic,
+)
 from invenio_access.permissions import system_identity
 from invenio_rdm_records.proxies import current_rdm_records_service
 from invenio_search.proxies import current_search
@@ -155,3 +162,70 @@ def test_create_system_record_tombstones(
 
     assert record.data["deletion_status"]["is_deleted"]
     assert record.data["tombstone"]["removal_reason"]["id"] == "retracted"
+
+
+SYMPLECTIC_REC_ID = "123"
+SYMPLECTIC_USER_PROPRIETARY_ID = "P123"
+
+
+@pytest.fixture
+def symplectic_client(app):
+    """Enable Symplectic user links and mock out the Symplectic client."""
+    for key in (
+        "SYMPLECTIC_ENABLED",
+        "SYMPLECTIC_RECORD_EXPORT_ENABLED",
+        "SYMPLECTIC_USER_LINKS_ENABLED",
+    ):
+        app.config[key] = True
+    with patch("ic_data_repo.tasks.SymplecticClient") as client_cls:
+        client = client_cls.return_value
+        client.create_record.return_value = SYMPLECTIC_REC_ID
+        client.get_user_proprietary_id.return_value = SYMPLECTIC_USER_PROPRIETARY_ID
+        yield client
+
+
+def test_export_record_to_symplectic_links_owner(symplectic_client):
+    """Test the record owner is linked to the created Symplectic record."""
+    export_record_to_symplectic({"id": "recid-1234"}, owner_username="user123")
+
+    symplectic_client.get_user_proprietary_id.assert_called_once_with("user123")
+    symplectic_client.link_user.assert_called_once_with(
+        SYMPLECTIC_REC_ID, SYMPLECTIC_USER_PROPRIETARY_ID, "publication-user-authorship"
+    )
+
+
+@pytest.mark.parametrize(
+    "links_enabled,owner_username", [(False, "abc123"), (True, None)]
+)
+def test_export_record_to_symplectic_skips_owner_link(
+    app, monkeypatch, symplectic_client, links_enabled, owner_username
+):
+    """Test the owner is not linked when disabled or no username is known."""
+    monkeypatch.setitem(app.config, "SYMPLECTIC_USER_LINKS_ENABLED", links_enabled)
+
+    export_record_to_symplectic({"id": "recid-1234"}, owner_username=owner_username)
+
+    symplectic_client.get_user_proprietary_id.assert_not_called()
+    symplectic_client.link_user.assert_not_called()
+
+
+def test_export_record_to_symplectic_owner_not_found(symplectic_client, caplog):
+    """Test a warning is logged if the owner is not found in Symplectic."""
+    symplectic_client.get_user_proprietary_id.side_effect = NoUsersFoundError(
+        "not found"
+    )
+
+    export_record_to_symplectic({"id": "recid-1234"}, owner_username="user123")
+
+    symplectic_client.link_user.assert_not_called()
+    assert "Failed to link record owner: not found" in caplog.text
+
+
+def test_export_record_to_symplectic_multiple_owners_found(symplectic_client):
+    """Test an error is raised if the owner username is ambiguous in Symplectic."""
+    symplectic_client.get_user_proprietary_id.side_effect = MultipleUsersFoundError
+
+    with pytest.raises(MultipleUsersFoundError):
+        export_record_to_symplectic({"id": "recid-1234"}, owner_username="user123")
+
+    symplectic_client.link_user.assert_not_called()

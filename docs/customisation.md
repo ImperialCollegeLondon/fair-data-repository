@@ -176,6 +176,10 @@ An integration with Symplectic Elements API has been implemented. This comprises
 - A relationship is created in Symplectic between the deposit Symplectic record and any
     existing Symplectic awards with an internal or funder reference provided as funding
     item in the deposit metadata.
+- A relationship (by default `publication-user-authorship`, configurable via
+    `SYMPLECTIC_USER_RELATIONSHIP_TYPE`) is created in Symplectic between the deposit
+    Symplectic record and the Symplectic user matching the Imperial username of the
+    deposit owner. Enabled with `SYMPLECTIC_USER_LINKS_ENABLED`.
 
 ## Domain Metadata
 

@@ -6,7 +6,7 @@ from .settings import *  # noqa: F403
 
 SECRET_KEY = os.environ["INVENIO_SECRET_KEY"]
 
-TRUSTED_HOSTS = os.environ["INVENIO_TRUSTED_HOSTS"].split(",")
+TRUSTED_HOSTS = os.environ["IC_TRUSTED_HOSTS"].split(",")
 SITE_UI_URL = f"https://{TRUSTED_HOSTS[0]}"
 SITE_API_URL = f"https://{TRUSTED_HOSTS[0]}/api"
 

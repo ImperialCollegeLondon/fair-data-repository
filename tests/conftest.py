@@ -183,6 +183,8 @@ def app_config(opensearch_service, redis_service, broker_url, app_config):
     # Let us create records without files for testing purposes.
     app_config["RDM_ALLOW_METADATA_ONLY_RECORDS"] = True
 
+    # additional overrides below are to prevent configuration for external services
+    # from being used in testing.
     return (
         settings.__dict__
         | app_config
@@ -190,6 +192,8 @@ def app_config(opensearch_service, redis_service, broker_url, app_config):
             "SYMPLECTIC_API_URL": "",
             "SYMPLECTIC_API_SUBSCRIPTION_KEY": "",
             "SYMLECTIC_ENABLED": True,
+            "DATACITE_USERNAME": "",
+            "DATACITE_PASSWORD": "",
         }
     )
 

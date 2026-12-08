@@ -15,8 +15,9 @@ from invenio_rdm_records.services.schemas.metadata import (
 )
 from marshmallow import validate
 from marshmallow.fields import List, Nested, String
-from marshmallow_utils.fields import NestedAttribute, SanitizedHTML
-from werkzeug.local import LocalProxy
+from marshmallow_utils.fields import EDTFDateString, NestedAttribute, SanitizedHTML
+
+from .utils import length_validator_factory
 
 
 class CreatorsValue(List):
@@ -47,18 +48,6 @@ class PublisherValue(String):
         return current_app.config["APP_RDM_DEPOSIT_FORM_DEFAULTS"]["publisher"]
 
 
-class PublicationDateValue(String):
-    """Publication date set to default from config."""
-
-    def deserialize(self, value, attr=None, data=None, **kwargs):
-        """Return the date today."""
-        return LocalProxy(
-            lambda: current_app.config["APP_RDM_DEPOSIT_FORM_DEFAULTS"][
-                "publication_date"
-            ]()
-        )
-
-
 class ImperialMetadataSchema(MetadataSchema):
     """Imperial Metadata Schema."""
 
@@ -67,13 +56,15 @@ class ImperialMetadataSchema(MetadataSchema):
         required=True,
         validate=validate.Length(min=1, error=_("Missing data for required field.")),
     )
-    description = SanitizedHTML(required=True, validate=validate.Length(min=3))
-    publisher = PublisherValue()
-    publication_date = PublicationDateValue(
-        load_default=lambda: current_app.config["APP_RDM_DEPOSIT_FORM_DEFAULTS"][
-            "publication_date"
-        ]()
+    description = SanitizedHTML(
+        required=True,
+        validate=length_validator_factory("DESCRIPTION_MIN_LENGTH"),
     )
+    title = SanitizedHTML(
+        required=True, validate=length_validator_factory("TITLE_MIN_LENGTH")
+    )
+    publisher = PublisherValue()
+    publication_date = EDTFDateString()
     references = ReferenceValue(Nested(ReferenceSchema))
     rights = List(
         Nested(RightsSchema),

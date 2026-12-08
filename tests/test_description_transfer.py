@@ -124,5 +124,7 @@ def test_description_transfer_oversized_description(
     described_file_permission.grant()
     files_data[0]["transfer"]["description"] += "a"
     files_test = files_tester(record.id, files_data)
-    with pytest.raises(ValidationError, match="Longer than maximum length 100"):
+    with pytest.raises(
+        ValidationError, match="Field must be at most 100 characters long"
+    ):
         files_test.init()

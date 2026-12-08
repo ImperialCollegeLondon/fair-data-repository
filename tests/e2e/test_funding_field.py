@@ -11,7 +11,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_funding_field(driver):
-    """Check that the customised funding field opens both funding modals."""
+    """Check funding help text and that both funding modals open."""
     login(
         driver,
         DEPOSITOR_EMAIL,
@@ -50,4 +50,11 @@ def test_funding_field(driver):
     )
     assert modal.find_element(
         By.XPATH, ".//h2[normalize-space()='Add standard award/grant']"
+    ).is_displayed()
+    help_text = (
+        "You can search using award title, the Imperial award number or the "
+        "funder award number. For best results use quotation marks."
+    )
+    assert modal.find_element(
+        By.XPATH, f".//p[normalize-space()='{help_text}']"
     ).is_displayed()

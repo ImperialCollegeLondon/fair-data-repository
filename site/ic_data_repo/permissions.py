@@ -5,10 +5,17 @@ from typing import ClassVar
 from flask_principal import ActionNeed
 from invenio_rdm_records.services.generators import IfNewRecord
 from invenio_rdm_records.services.permissions import RDMRecordPermissionPolicy
-from invenio_records_permissions.generators import Generator, IfConfig, SystemProcess
+from invenio_records_permissions.generators import (
+    ConditionalGenerator,
+    Disable,
+    Generator,
+    IfConfig,
+    SystemProcess,
+)
 from invenio_records_resources.services.files.generators import IfTransferType
 
 from .description_transfer import DESCRIPTION_TRANSFER_TYPE
+from .resource_types import is_collection
 
 ALLOWED_JOB_FAMILIES = [
     "Academic & Research",
@@ -72,6 +79,13 @@ class AbleToSetPublicationDate(Generator):
         return [set_publication_date_action]
 
 
+class IfCollection(ConditionalGenerator):
+    """Select permissions according to whether the record is a collection."""
+
+    def _condition(self, record=None, **kwargs):
+        return is_collection(record)
+
+
 class ImperialRecordPermissionPolicy(RDMRecordPermissionPolicy):
     """The permission policy for the repository.
 
@@ -80,6 +94,13 @@ class ImperialRecordPermissionPolicy(RDMRecordPermissionPolicy):
     """
 
     can_create: ClassVar = [AbleToDeposit(), SystemProcess()]
+
+    can_new_version: ClassVar = [
+        IfCollection(
+            then_=[Disable()],
+            else_=RDMRecordPermissionPolicy.can_new_version,
+        )
+    ]
 
     can_select_restricted_license: ClassVar = [
         AbleToSelectRestrictedLicense(),

@@ -14,6 +14,9 @@ from invenio_app_rdm.config import (
 )
 from invenio_notifications.backends.email import EmailNotificationBackend
 from invenio_oauthclient.views.client import auto_redirect_login
+from invenio_rdm_records.config import (
+    RDM_PARENT_PERSISTENT_IDENTIFIERS as DEFAULT_PARENT_PIDS,
+)
 from invenio_rdm_records.services.components import DefaultRecordsComponents
 from invenio_rdm_records.services.config import FileServiceConfig
 from invenio_records_resources.config import (
@@ -23,6 +26,7 @@ from invenio_records_resources.config import (
 from ..datastreams import AffiliationsWriter, StreamingYamlSequenceReader
 from ..imperial_schema import ImperialRecordSchema
 from ..permissions import ImperialRecordPermissionPolicy
+from ..resource_types import is_collection
 from ..service_components import (
     DescribedFilePermissionComponent,
     DomainMetadataPermissionComponent,
@@ -177,6 +181,20 @@ DATACITE_PASSWORD = ""
 DATACITE_PREFIX = ""
 DATACITE_TEST_MODE = True
 DATACITE_DATACENTER_SYMBOL = ""
+
+
+def should_create_parent_doi(record):
+    """Create DOIs only for eligible non-collection records."""
+    return not is_collection(record) and DEFAULT_PARENT_PIDS["doi"]["condition"](record)
+
+
+RDM_PARENT_PERSISTENT_IDENTIFIERS = {
+    **DEFAULT_PARENT_PIDS,
+    "doi": {
+        **DEFAULT_PARENT_PIDS["doi"],
+        "condition": should_create_parent_doi,
+    },
+}
 
 # Authentication - Invenio-Accounts and Invenio-OAuthclient
 # =========================================================

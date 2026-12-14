@@ -1,4 +1,4 @@
-"""End-to-end tests for user submissio review using Selenium."""
+"""End-to-end tests for user submission review using Selenium."""
 
 import pytest
 from selenium.webdriver.common.by import By

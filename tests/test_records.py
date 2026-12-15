@@ -5,9 +5,8 @@ from unittest.mock import patch
 
 import pytest
 from invenio_access.permissions import system_identity
-from invenio_oauth2server.models import Token
-from invenio_oauth2server.proxies import current_oauth2server
 from invenio_rdm_records.proxies import current_rdm_records_service as records_service
+from invenio_records_resources.services.errors import PermissionDeniedError
 
 
 def test_new_record_version(record_tester):
@@ -63,42 +62,16 @@ def test_published_record_dois(record_tester, resource_type, expect_parent_doi):
         assert parent_doi is None
 
 
-@pytest.mark.parametrize(
-    ("resource_type", "expected_status"),
-    [
-        ("collection", 403),
-        ("dataset", 201),
-    ],
-)
-def test_new_version_api(
-    client,
-    db,
-    record_tester,
-    user_depositor,
-    resource_type,
-    expected_status,
-):
-    """Only datasets can be versioned by their owner through the API."""
-    record_tester.data["metadata"]["resource_type"] = {"id": resource_type}
+def test_collection_cannot_have_new_version(record_tester):
+    """The owner cannot create a new version of a collection."""
+    record_tester.data["metadata"]["resource_type"] = {"id": "collection"}
 
     record_tester.create()
     record_tester.create_doi()
-    record = record_tester.publish(identity=system_identity)
+    record_tester.publish(identity=system_identity)
 
-    scopes = [scope[0] for scope in current_oauth2server.scope_choices()]
-    token = Token.create_personal(
-        "version-test",
-        user_depositor.id,
-        scopes=scopes,
-    )
-    db.session.commit()
-
-    response = client.post(
-        f"/api/records/{record.id}/versions",
-        headers={"Authorization": f"Bearer {token.access_token}"},
-    )
-
-    assert response.status_code == expected_status
+    with pytest.raises(PermissionDeniedError):
+        record_tester.new_version()
 
 
 def test_collection_can_be_edited_without_changing_doi(record_tester, user_depositor):

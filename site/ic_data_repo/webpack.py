@@ -14,6 +14,9 @@ theme = WebpackThemeBundle(
                 ),
                 "hidden-field": "./js/ic_data_repo/HiddenField.js",
             },
+            aliases={
+                "./RecordManagement$": "js/ic_data_repo/CollectionRecordManagement.js",
+            },
         ),
     },
 )

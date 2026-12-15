@@ -71,14 +71,6 @@ jobs:
           tail -n 200 app.log || true
           exit 1
 
-      - name: Set up e2e submission access
-        run: |
-          uv run invenio users create test.user@test.co --password password --active --confirm
-          uv run python app_data/create_imperial_community.py
-          uv run invenio access allow deposit-action user test.user@test.co
-          uv run invenio users create test.superuser@test.co --password password --active --confirm
-          uv run invenio access allow superuser-access user test.superuser@test.co
-
       - name: Run Selenium e2e
         env:
           MOZ_HEADLESS: 1

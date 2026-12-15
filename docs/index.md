@@ -245,6 +245,10 @@ options exclude E2E tests (`-m 'not e2e'`). This means:
 
 #### Local run steps
 
+The test users and the `icl` community are created automatically at the start of an E2E
+run if they don't exist yet (the session fixture in
+[`tests/e2e/conftest.py`][e2e-conftest]), in the database of the dev server under test.
+
 1. Start services and application:
 
     - `invenio-cli services start`
@@ -260,30 +264,7 @@ options exclude E2E tests (`-m 'not e2e'`). This means:
         invenio-cli run
         ```
 
-1. Create a community using the helper script:
-
-    - `uv run python app_data/create_imperial_community.py`
-
-1. Two users will need to be created, one with permission to submit a deposit, one with
-    permission to accept/decline a submission.
-
-    - Create a user:
-
-        `uv run invenio users create test.user@test.co --password password --active --confirm`
-
-        The user will need permission to submit a deposit:
-
-        `uv run invenio access allow deposit-action user test.user@test.co`
-
-    - Create a superuser:
-
-        `uv run invenio users create test.superuser@test.co --password password --active --confirm`
-
-        The user will need permission to accept submitted deposits
-
-        `uv run invenio access allow superuser-access user test.superuser@test.co`
-
-1. Finally, run the E2E tests:
+1. Run the E2E tests:
 
     - `uv run pytest -m e2e tests/e2e`
 

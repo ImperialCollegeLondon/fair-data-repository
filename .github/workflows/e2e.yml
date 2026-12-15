@@ -82,6 +82,8 @@ jobs:
       - name: Run Selenium e2e
         env:
           MOZ_HEADLESS: 1
+          INVENIO_DATACITE_ENABLED: "True"
+          INVENIO_DATACITE_PREFIX: "10.1234"
         run: uv run pytest -m e2e tests/e2e
 
       - name: Shutdown app

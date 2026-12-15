@@ -7,6 +7,7 @@ https://inveniordm.docs.cern.ch/reference/configuration/.
 """
 
 import os
+from typing import Any
 
 from invenio_app_rdm.config import (
     VOCABULARIES_DATASTREAM_READERS,
@@ -70,7 +71,7 @@ SQLALCHEMY_DATABASE_URI = (
 # ===========
 # See https://invenio-app.readthedocs.io/en/latest/configuration.html
 
-APP_DEFAULT_SECURE_HEADERS = {
+APP_DEFAULT_SECURE_HEADERS: dict[str, Any] = {
     "content_security_policy": {
         "default-src": [
             "'self'",

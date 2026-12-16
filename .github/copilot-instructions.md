@@ -78,3 +78,17 @@ Furter detailed documentation to support AI agents is provided in the
 `docs/knowledge_base` directory. Read this before starting any development task. Start
 with `index.md`, and selectively pull in further information as required based on user
 requests.
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked in GitHub Issues (`ImperialCollegeLondon/fair-data-repository`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role triage vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`docs/knowledge_base/`). See `docs/agents/domain.md`.
